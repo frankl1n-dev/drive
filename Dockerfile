@@ -8,6 +8,9 @@ RUN apt-get update \
 
 COPY --from=composer:2 /usr/bin/composer /usr/local/bin/composer
 
+# Limites d'envoi de l'application de démonstration
+RUN printf 'upload_max_filesize=20M\npost_max_size=100M\n' > /usr/local/etc/php/conf.d/drive.ini
+
 COPY docker/entrypoint.sh /usr/local/bin/entrypoint
 RUN chmod 755 /usr/local/bin/entrypoint
 
@@ -16,4 +19,4 @@ WORKDIR /app
 EXPOSE 8000
 
 ENTRYPOINT ["entrypoint"]
-CMD ["php", "vendor/bin/testbench", "serve", "--host=0.0.0.0", "--port=8000"]
+CMD ["sh", "-c", "php vendor/bin/testbench workbench:build && exec php vendor/bin/testbench serve --host=0.0.0.0 --port=8000"]

@@ -6,6 +6,8 @@ use Illuminate\Support\Facades\Facade;
 
 /**
  * @method static \Frankl1nDev\Drive\OwnerDrive for(\Illuminate\Database\Eloquent\Model $owner)
+ * @method static void routes()
+ * @method static void shareRoutes()
  *
  * @see \Frankl1nDev\Drive\Drive
  */

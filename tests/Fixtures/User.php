@@ -3,9 +3,9 @@
 namespace Frankl1nDev\Drive\Tests\Fixtures;
 
 use Frankl1nDev\Drive\Concerns\HasDrive;
-use Illuminate\Database\Eloquent\Model;
+use Illuminate\Foundation\Auth\User as Authenticatable;
 
-class User extends Model
+class User extends Authenticatable
 {
     use HasDrive;
 

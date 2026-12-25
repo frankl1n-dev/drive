@@ -12,6 +12,7 @@ class DriveServiceProvider extends PackageServiceProvider
         $package
             ->name('drive')
             ->hasConfigFile()
+            ->hasViews()
             ->hasMigration('create_drive_tables');
     }
 }

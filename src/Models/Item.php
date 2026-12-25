@@ -40,4 +40,20 @@ abstract class Item extends Model
     {
         return $this->belongsTo(Folder::class, 'folder_id');
     }
+
+    /**
+     * Dossiers parents, du plus haut au plus proche.
+     *
+     * @return list<Folder>
+     */
+    public function ancestors(): array
+    {
+        $ancestors = [];
+
+        for ($folder = $this->folder()->first(); $folder !== null; $folder = $folder->folder()->first()) {
+            array_unshift($ancestors, $folder);
+        }
+
+        return $ancestors;
+    }
 }

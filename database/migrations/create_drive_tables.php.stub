@@ -34,10 +34,22 @@ return new class extends Migration
             $table->timestamps();
             $table->softDeletes();
         });
+
+        Schema::create('drive_shares', function (Blueprint $table) {
+            $table->id();
+            // Une seule des deux colonnes est remplie.
+            $table->foreignId('folder_id')->nullable()->constrained('drive_folders')->cascadeOnDelete();
+            $table->foreignId('file_id')->nullable()->constrained('drive_files')->cascadeOnDelete();
+            $table->string('token', 40)->unique();
+            $table->string('password')->nullable();
+            $table->timestamp('expires_at')->nullable();
+            $table->timestamps();
+        });
     }
 
     public function down(): void
     {
+        Schema::dropIfExists('drive_shares');
         Schema::dropIfExists('drive_files');
 
         // SQLite refuse de supprimer une table dont des lignes se référencent.

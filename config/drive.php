@@ -14,4 +14,10 @@ return [
      */
     'prefix' => env('DRIVE_PREFIX', 'drive'),
 
+    /*
+     * Taille maximale d'un fichier envoyé depuis l'interface web, en Ko.
+     * Les limites PHP upload_max_filesize et post_max_size s'appliquent aussi.
+     */
+    'max_upload_size' => (int) env('DRIVE_MAX_UPLOAD_SIZE', 10240),
+
 ];

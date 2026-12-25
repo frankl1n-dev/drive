@@ -1,0 +1,19 @@
+# Application de démonstration (docker compose up)
+laravel: '@testbench'
+
+env:
+  - DB_CONNECTION=sqlite
+  - APP_TIMEZONE=UTC
+
+providers:
+  - Frankl1nDev\Drive\DriveServiceProvider
+  - Workbench\App\Providers\WorkbenchServiceProvider
+
+migrations:
+  - workbench/database/migrations
+
+workbench:
+  install: true
+  build:
+    - create-sqlite-db
+    - migrate

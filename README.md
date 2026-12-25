@@ -5,7 +5,7 @@
 [![GitHub Code Style Action Status](https://img.shields.io/github/actions/workflow/status/frankl1n-dev/drive/fix-php-code-style-issues.yml?branch=main&label=code%20style&style=flat-square)](https://github.com/frankl1n-dev/drive/actions?query=workflow%3A"Fix+PHP+code+style+issues"+branch%3Amain)
 [![Total Downloads](https://img.shields.io/packagist/dt/frankl1n-dev/drive.svg?style=flat-square)](https://packagist.org/packages/frankl1n-dev/drive)
 
-Gestionnaire de fichiers pour Laravel 12 et 13 (PHP 8.3+) : dossiers imbriqués, envoi, téléchargement et corbeille, rattachés à n'importe quel modèle Eloquent. Les fichiers sont stockés sur un disque Laravel (local, S3, etc.).
+Gestionnaire de fichiers pour Laravel 12 et 13 (PHP 8.3+) : dossiers imbriqués, envoi, téléchargement, corbeille, partage par lien et interface web, rattachés à n'importe quel modèle Eloquent. Les fichiers sont stockés sur un disque Laravel (local, S3, etc.).
 
 ## Installation
 
@@ -67,6 +67,36 @@ $drive->emptyTrash();
 - Passez par `$user->drive()` et non par `$file->delete()`, qui ne supprime pas le fichier stocké.
 - Supprimer le propriétaire ne supprime pas ses fichiers.
 
+## Partage par lien
+
+```php
+$share = $drive->share($docs);                                   // fichier ou dossier
+$share = $drive->share($file, now()->addWeek(), 'mot-de-passe'); // expiration et mot de passe facultatifs
+
+$share->url();
+$drive->shares($file);
+$drive->unshare($share);
+```
+
+- Déclarez les pages publiques avec `Drive::shareRoutes()` (voir ci-dessous) pour que `url()` fonctionne.
+- Le lien d'un dossier donne accès à tout son contenu, y compris ce qui y est ajouté ensuite.
+- Un lien ne fonctionne pas tant que l'élément est dans la corbeille. Il est supprimé avec l'élément.
+- Le mot de passe est haché, mais l'adresse du lien est stockée en clair pour pouvoir être réaffichée.
+
+## Interface web
+
+Elle est désactivée tant que vous ne déclarez pas ses routes, dans `routes/web.php` :
+
+```php
+Route::prefix('drive')->middleware('auth')->group(fn () => Drive::routes());
+Route::prefix('s')->group(fn () => Drive::shareRoutes()); // sans « auth » : pages publiques
+```
+
+- Le modèle de l'utilisateur connecté est le propriétaire des fichiers.
+- Gardez les noms de routes : n'ajoutez pas `->name()` à ces groupes.
+- `DRIVE_MAX_UPLOAD_SIZE` (en Ko, 10240 par défaut) limite chaque fichier. `upload_max_filesize` et `post_max_size` de PHP s'appliquent aussi.
+- Pour modifier les pages : `php artisan vendor:publish --tag="drive-views"`.
+
 ## Développement avec Docker
 
 ```bash
@@ -76,6 +106,8 @@ docker compose exec app composer analyse
 docker compose exec app composer format
 docker compose down
 ```
+
+La page d'accueil connecte automatiquement un compte de démonstration.
 
 Le premier démarrage installe les dépendances (suivre avec `docker compose logs -f`).
 Pour changer de port : `APP_PORT=8001 docker compose up -d`.

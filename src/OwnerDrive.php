@@ -3,6 +3,7 @@
 namespace Frankl1nDev\Drive;
 
 use Closure;
+use DateTimeInterface;
 use Frankl1nDev\Drive\Exceptions\DriveException;
 use Frankl1nDev\Drive\Exceptions\InvalidDestination;
 use Frankl1nDev\Drive\Exceptions\InvalidName;
@@ -11,11 +12,13 @@ use Frankl1nDev\Drive\Exceptions\NotOwned;
 use Frankl1nDev\Drive\Models\File;
 use Frankl1nDev\Drive\Models\Folder;
 use Frankl1nDev\Drive\Models\Item;
+use Frankl1nDev\Drive\Models\Share;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Collection as BaseCollection;
+use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Symfony\Component\HttpFoundation\StreamedResponse;
@@ -50,6 +53,92 @@ class OwnerDrive
     public function files(?Folder $in = null): Collection
     {
         return $this->owned(File::class)->where('folder_id', $this->destinationId($in))->orderBy('name')->get();
+    }
+
+    /**
+     * Dossier du propriétaire, corbeille comprise.
+     */
+    public function findFolder(int $id): Folder
+    {
+        return $this->owned(Folder::class)->withTrashed()->findOrFail($id);
+    }
+
+    /**
+     * Fichier du propriétaire, corbeille comprise.
+     */
+    public function findFile(int $id): File
+    {
+        return $this->owned(File::class)->withTrashed()->findOrFail($id);
+    }
+
+    /**
+     * Chemin de chaque dossier, par identifiant : [3 => 'Documents / 2026'].
+     *
+     * @param  Folder|null  $except  Dossier à ignorer avec ses sous-dossiers.
+     * @return array<int, string>
+     */
+    public function folderPaths(?Folder $except = null): array
+    {
+        $children = $this->owned(Folder::class)->orderBy('name')->get()->groupBy(fn (Folder $folder) => (int) $folder->folder_id);
+        $paths = [];
+
+        $walk = function (int $parentId, string $prefix) use (&$walk, &$paths, $children, $except): void {
+            foreach ($children->get($parentId, []) as $folder) {
+                if ($folder->id !== $except?->id) {
+                    $paths[$folder->id] = $prefix.$folder->name;
+                    $walk($folder->id, $paths[$folder->id].' / ');
+                }
+            }
+        };
+        $walk(0, '');
+
+        return $paths;
+    }
+
+    /**
+     * Crée un lien public vers un fichier, ou vers un dossier et son contenu.
+     */
+    public function share(Item $item, ?DateTimeInterface $expiresAt = null, ?string $password = null): Share
+    {
+        if ($expiresAt !== null && $expiresAt <= now()) {
+            throw new DriveException("La date d'expiration est déjà passée.");
+        }
+
+        if ($password === '') {
+            throw new DriveException('Le mot de passe ne peut pas être vide.');
+        }
+
+        return $this->transaction(function () use ($item, $expiresAt, $password) {
+            $this->syncActive($item);
+
+            $share = new Share;
+            $share->forceFill([
+                $item instanceof Folder ? 'folder_id' : 'file_id' => $item->id,
+                'token' => Str::random(40),
+                'password' => $password === null ? null : Hash::make($password),
+                'expires_at' => $expiresAt,
+            ])->save();
+
+            return $share;
+        });
+    }
+
+    /**
+     * Liens d'un élément, y compris ceux qui ont expiré.
+     *
+     * @return Collection<int, Share>
+     */
+    public function shares(Item $item): Collection
+    {
+        $this->sync($item);
+
+        return Share::query()->where($item instanceof Folder ? 'folder_id' : 'file_id', $item->id)->latest('id')->get();
+    }
+
+    public function unshare(Share $share): void
+    {
+        $this->sync($share->item());
+        $share->delete();
     }
 
     public function createFolder(string $name, ?Folder $in = null): Folder
@@ -113,9 +202,7 @@ class OwnerDrive
             throw new DriveException('Ce fichier est dans la corbeille.');
         }
 
-        return Storage::disk($file->disk)->download($file->path, $file->name, [
-            'X-Content-Type-Options' => 'nosniff',
-        ]);
+        return $file->toDownload();
     }
 
     /**

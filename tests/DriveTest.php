@@ -9,24 +9,8 @@ use Frankl1nDev\Drive\Facades\Drive;
 use Frankl1nDev\Drive\Models\File;
 use Frankl1nDev\Drive\Models\Folder;
 use Frankl1nDev\Drive\Tests\Fixtures\User;
-use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
-
-function newUser(): User
-{
-    return tap(new User)->save();
-}
-
-function upload(string $name = 'note.txt', string $content = 'bonjour'): UploadedFile
-{
-    return UploadedFile::fake()->createWithContent($name, $content);
-}
-
-function storedCount(): int
-{
-    return count(Storage::disk('local')->allFiles());
-}
 
 beforeEach(function () {
     $this->user = newUser();
@@ -220,5 +204,8 @@ it('refuses every operation on items of another owner', function (Closure $actio
     'move' => [fn ($d, $file, $folder) => $d->move($file, null)],
     'trash' => [fn ($d, $file, $folder) => $d->trash($folder)],
     'restore' => [fn ($d, $file, $folder) => $d->restore($file)],
+    'share' => [fn ($d, $file, $folder) => $d->share($folder)],
+    'shares' => [fn ($d, $file, $folder) => $d->shares($file)],
+    'unshare' => [fn ($d, $file, $folder) => $d->unshare($file->owner->drive()->share($file))],
     'delete' => [fn ($d, $file, $folder) => $d->delete($folder)],
 ]);
