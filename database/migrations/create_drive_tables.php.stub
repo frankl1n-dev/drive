@@ -1,0 +1,59 @@
+<?php
+
+use Illuminate\Database\Migrations\Migration;
+use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
+
+return new class extends Migration
+{
+    public function up(): void
+    {
+        Schema::create('drive_folders', function (Blueprint $table) {
+            $table->id();
+            $table->morphs('owner');
+            $table->foreignId('folder_id')->nullable()->constrained('drive_folders')->restrictOnDelete();
+            $table->string('name');
+            $table->uuid('trash_batch')->nullable()->index();
+            $table->boolean('trash_root')->default(false);
+            $table->timestamps();
+            $table->softDeletes();
+        });
+
+        Schema::create('drive_files', function (Blueprint $table) {
+            $table->id();
+            $table->morphs('owner');
+            $table->foreignId('folder_id')->nullable()->constrained('drive_folders')->restrictOnDelete();
+            $table->string('name');
+            $table->string('disk');
+            $table->string('path');
+            $table->string('mime_type')->nullable();
+            $table->unsignedBigInteger('size');
+            $table->uuid('trash_batch')->nullable()->index();
+            $table->boolean('trash_root')->default(false);
+            $table->timestamps();
+            $table->softDeletes();
+        });
+
+        Schema::create('drive_shares', function (Blueprint $table) {
+            $table->id();
+            // Une seule des deux colonnes est remplie.
+            $table->foreignId('folder_id')->nullable()->constrained('drive_folders')->cascadeOnDelete();
+            $table->foreignId('file_id')->nullable()->constrained('drive_files')->cascadeOnDelete();
+            $table->string('token', 40)->unique();
+            $table->string('password')->nullable();
+            $table->timestamp('expires_at')->nullable();
+            $table->timestamps();
+        });
+    }
+
+    public function down(): void
+    {
+        Schema::dropIfExists('drive_shares');
+        Schema::dropIfExists('drive_files');
+
+        // SQLite refuse de supprimer une table dont des lignes se référencent.
+        DB::table('drive_folders')->update(['folder_id' => null]);
+        Schema::dropIfExists('drive_folders');
+    }
+};
