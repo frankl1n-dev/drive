@@ -4,6 +4,7 @@ namespace Frankl1nDev\Drive\Http\Controllers;
 
 use Closure;
 use Frankl1nDev\Drive\Exceptions\DriveException;
+use Frankl1nDev\Drive\Models\File;
 use Frankl1nDev\Drive\Models\Folder;
 use Frankl1nDev\Drive\Models\Item;
 use Frankl1nDev\Drive\Models\Share;
@@ -22,11 +23,25 @@ class DriveController
         $drive = $this->drive($request);
         $current = $folder === null ? null : $this->active($drive->findFolder($folder));
 
-        return view('drive::index', [
+        $search = $request->query('q');
+        $search = is_string($search) && trim($search) !== '' ? mb_substr(trim($search), 0, 255) : null;
+        $type = $request->query('type');
+        $type = is_string($type) && isset(File::TYPES[$type]) ? $type : null;
+
+        $files = $drive->paginateFiles($current, $search, $type)->appends(array_filter(['q' => $search, 'type' => $type]));
+
+        return $this->page($drive, 'drive::index', $current, [
             'folder' => $current,
             'ancestors' => $current?->ancestors() ?? [],
-            'folders' => $drive->folders($current),
-            'files' => $drive->files($current),
+            'search' => $search,
+            'type' => $type,
+            // Les dossiers ne sont affichés qu'en tête de la première page.
+            'folders' => match (true) {
+                $type !== null || $files->currentPage() > 1 => [],
+                $search !== null => $drive->searchFolders($search),
+                default => $drive->folders($current),
+            },
+            'files' => $files,
         ]);
     }
 
@@ -75,7 +90,9 @@ class DriveController
         $drive = $this->drive($request);
         $item = $this->active($this->find($drive, $type, $id));
 
-        return view('drive::edit', [
+        $parent = $item instanceof Folder ? $item : $item->folder()->first();
+
+        return $this->page($drive, 'drive::edit', $parent, [
             'item' => $item,
             'type' => $type,
             'paths' => $drive->folderPaths($item instanceof Folder ? $item : null),
@@ -143,7 +160,9 @@ class DriveController
 
     public function trashed(Request $request): View
     {
-        return view('drive::trash', ['items' => $this->drive($request)->trashed()]);
+        $drive = $this->drive($request);
+
+        return $this->page($drive, 'drive::trash', null, ['items' => $drive->trashed()]);
     }
 
     public function restore(Request $request, string $type, int $id): RedirectResponse
@@ -165,6 +184,32 @@ class DriveController
     public function emptyTrash(Request $request): RedirectResponse
     {
         return $this->attempt('Corbeille vidée.', fn () => $this->drive($request)->emptyTrash());
+    }
+
+    /**
+     * Page avec la barre latérale, dépliée jusqu'au dossier courant.
+     *
+     * @param  view-string  $view
+     * @param  array<string, mixed>  $data
+     */
+    private function page(OwnerDrive $drive, string $view, ?Folder $current, array $data): View
+    {
+        $open = $current ? [...array_column($current->ancestors(), 'id'), $current->id] : [];
+        $tree = [];
+
+        $walk = function (?Folder $parent, int $depth) use (&$walk, &$tree, $drive, $open): void {
+            foreach ($drive->folders($parent) as $folder) {
+                $isOpen = in_array($folder->id, $open, true);
+                $tree[] = ['folder' => $folder, 'depth' => $depth, 'open' => $isOpen];
+
+                if ($isOpen) {
+                    $walk($folder, $depth + 1);
+                }
+            }
+        };
+        $walk(null, 0);
+
+        return view($view, [...$data, 'tree' => $tree, 'currentId' => $current?->id]);
     }
 
     private function drive(Request $request): OwnerDrive

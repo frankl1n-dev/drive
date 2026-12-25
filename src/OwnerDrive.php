@@ -13,6 +13,7 @@ use Frankl1nDev\Drive\Models\File;
 use Frankl1nDev\Drive\Models\Folder;
 use Frankl1nDev\Drive\Models\Item;
 use Frankl1nDev\Drive\Models\Share;
+use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Model;
@@ -53,6 +54,47 @@ class OwnerDrive
     public function files(?Folder $in = null): Collection
     {
         return $this->owned(File::class)->where('folder_id', $this->destinationId($in))->orderBy('name')->get();
+    }
+
+    /**
+     * Fichiers page par page : ceux d'un dossier ou, avec une recherche, ceux
+     * de tout le drive.
+     *
+     * @param  key-of<File::TYPES>|null  $type
+     * @return LengthAwarePaginator<int, File>
+     */
+    public function paginateFiles(?Folder $in = null, ?string $search = null, ?string $type = null, int $perPage = 20): LengthAwarePaginator
+    {
+        $query = $this->owned(File::class);
+
+        if ($search === null) {
+            $query->where('folder_id', $this->destinationId($in));
+        } else {
+            $this->whereNameLike($query, '%'.$this->escapeLike($search).'%');
+        }
+
+        if ($type !== null) {
+            $query->where(function (Builder $query) use ($type) {
+                foreach (File::TYPES[$type] as $extension) {
+                    $this->whereNameLike($query, '%.'.$extension, 'or');
+                }
+            });
+        }
+
+        return $query->orderBy('name')->orderBy('id')->paginate($perPage);
+    }
+
+    /**
+     * Dossiers de tout le drive dont le nom contient le texte cherché.
+     *
+     * @return Collection<int, Folder>
+     */
+    public function searchFolders(string $search, int $limit = 20): Collection
+    {
+        $query = $this->owned(Folder::class);
+        $this->whereNameLike($query, '%'.$this->escapeLike($search).'%');
+
+        return $query->orderBy('name')->limit($limit)->get();
     }
 
     /**
@@ -379,6 +421,21 @@ class OwnerDrive
         return $class::query()
             ->where('owner_type', $this->owner->getMorphClass())
             ->where('owner_id', $this->owner->getKey());
+    }
+
+    /**
+     * Comparaison sans tenir compte de la casse, identique sur toutes les bases.
+     *
+     * @param  Builder<covariant Item>  $query
+     */
+    private function whereNameLike(Builder $query, string $pattern, string $boolean = 'and'): void
+    {
+        $query->whereRaw("lower(name) like ? escape '!'", [mb_strtolower($pattern)], $boolean);
+    }
+
+    private function escapeLike(string $value): string
+    {
+        return strtr($value, ['!' => '!!', '%' => '!%', '_' => '!_']);
     }
 
     /**

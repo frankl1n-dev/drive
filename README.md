@@ -50,6 +50,9 @@ $file = $drive->upload($request->file('document'), $docs);
 
 $drive->folders();                  // dossiers à la racine
 $drive->files($docs);               // fichiers d'un dossier
+$drive->paginateFiles($docs);       // page par page, 20 par défaut
+$drive->paginateFiles(search: 'cv', type: 'pdf'); // dans tout le drive
+$drive->searchFolders('doc');
 $drive->rename($file, 'cv.pdf');
 $drive->move($file, null);          // null = racine
 return $drive->download($file);

@@ -13,6 +13,14 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
  */
 class File extends Item
 {
+    /** Extensions reconnues pour chaque type de fichier. */
+    public const TYPES = [
+        'documents' => ['doc', 'docx', 'odt', 'rtf', 'txt', 'md'],
+        'spreadsheets' => ['xls', 'xlsx', 'ods', 'csv'],
+        'pdf' => ['pdf'],
+        'images' => ['jpg', 'jpeg', 'png', 'gif', 'webp', 'svg', 'avif', 'heic', 'bmp'],
+    ];
+
     protected $table = 'drive_files';
 
     protected $hidden = ['disk', 'path'];
@@ -30,6 +38,25 @@ class File extends Item
         return Storage::disk($this->disk)->download($this->path, $this->name, [
             'X-Content-Type-Options' => 'nosniff',
         ]);
+    }
+
+    public function extension(): string
+    {
+        return mb_strtolower(pathinfo($this->name, PATHINFO_EXTENSION));
+    }
+
+    /**
+     * Clé de TYPES, ou null si l'extension n'est pas reconnue.
+     */
+    public function type(): ?string
+    {
+        foreach (self::TYPES as $type => $extensions) {
+            if (in_array($this->extension(), $extensions, true)) {
+                return $type;
+            }
+        }
+
+        return null;
     }
 
     public function humanSize(): string

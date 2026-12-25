@@ -38,11 +38,11 @@ it('refuses missing and oversized files', function () {
 it('escapes names', function () {
     $file = $this->drive->upload(upload(), name: '<script>alert(1)<script>');
     $url = $this->drive->share($file)->url();
-    $this->get("/drive/files/{$file->id}/edit")->assertDontSee('<script>', false);
-    $this->get('/drive')->assertDontSee('<script>', false);
-    $this->get($url)->assertDontSee('<script>', false);
+    $this->get("/drive/files/{$file->id}/edit")->assertDontSee('<script>alert', false);
+    $this->get('/drive')->assertDontSee('<script>alert', false);
+    $this->get($url)->assertDontSee('<script>alert', false);
     $this->drive->trash($file);
-    $this->get('/drive/trash')->assertSee('<script>alert')->assertDontSee('<script>', false);
+    $this->get('/drive/trash')->assertSee('<script>alert')->assertDontSee('<script>alert', false);
 });
 
 it('renames and moves, reporting refusals', function () {
@@ -116,3 +116,41 @@ it('hides everything that belongs to another user', function (string $method, st
     ['DELETE', 'shares/{share}'],
     ['POST', 'folders', ['name' => 'x', 'folder_id' => '{folder}']],
 ]);
+
+it('searches the whole drive, only in the names of the user', function () {
+    newUser()->drive()->upload(upload('rapport étranger.pdf'));
+    $docs = $this->drive->createFolder('Rapports');
+    $this->drive->upload(upload('Rapport_2026.PDF'), $docs);
+    $this->drive->upload(upload('Rapport 100%.txt'));
+    $this->drive->upload(upload('autre.txt'));
+    $this->drive->trash($this->drive->upload(upload('rapport jeté.txt')));
+
+    $this->get('/drive?q=rapport')->assertOk()->assertSee('Rapports')->assertSee('Rapport_2026.PDF')->assertSee('Rapport 100%.txt')
+        ->assertDontSee('autre.txt')->assertDontSee('étranger')->assertDontSee('jeté');
+    $this->get('/drive?q=t_2')->assertSee('Rapport_2026.PDF')->assertDontSee('Rapport 100%.txt');
+    $this->get('/drive?q=0%25')->assertSee('Rapport 100%.txt')->assertDontSee('Rapport_2026.PDF');
+    $this->get('/drive?q=!')->assertSee('Aucun résultat');
+    $this->get('/drive?q=rapport&type=pdf')->assertSee('Rapport_2026.PDF')->assertDontSee('Rapport 100%.txt');
+});
+
+it('filters by type and ignores unknown filters', function () {
+    foreach (['a.docx', 'b.csv', 'c.pdf', 'd.JPG', 'e.zip'] as $name) {
+        $this->drive->upload(upload($name));
+    }
+
+    foreach (['documents' => 'a.docx', 'spreadsheets' => 'b.csv', 'pdf' => 'c.pdf', 'images' => 'd.JPG'] as $type => $name) {
+        expect($this->get("/drive?type={$type}")->assertOk()->viewData('files')->pluck('name')->all())->toBe([$name]);
+    }
+    $this->get('/drive?type=inconnu')->assertOk()->assertSee('e.zip');
+    $this->get('/drive?type[]=pdf&q[]=x')->assertOk()->assertSee('e.zip');
+});
+
+it('paginates files and shows folders on the first page only', function () {
+    $this->drive->createFolder('Docs');
+    foreach (range(10, 31) as $i) {
+        $this->drive->upload(upload("f{$i}.txt"));
+    }
+
+    expect($this->get('/drive')->assertSee('f29.txt')->assertDontSee('f30.txt')->viewData('folders'))->toHaveCount(1);
+    expect($this->get('/drive?page=2')->assertSee('f30.txt')->assertDontSee('f29.txt')->viewData('folders'))->toHaveCount(0);
+});
